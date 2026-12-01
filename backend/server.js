@@ -4,6 +4,7 @@ const cors = require("cors");
 require("dotenv").config();
 
 require("./db");
+const migrar = require("./database/migrar");
 
 const authRoutes = require(
   "./routes/auth.routes"
@@ -101,8 +102,16 @@ app.use("/api/consultas", require("./routes/consultas.routes"));
 // SERVIDOR
 // =====================================================
 
-app.listen(PORT, () => {
-  console.log(
-    `Servidor ejecutándose en http://localhost:${PORT}`
-  );
-});
+// Primero se aplican las migraciones pendientes y luego se abre el servidor.
+migrar()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(
+        `Servidor ejecutándose en http://localhost:${PORT}`
+      );
+    });
+  })
+  .catch((error) => {
+    console.error("No se pudo preparar la base de datos:", error.message);
+    process.exit(1);
+  });
