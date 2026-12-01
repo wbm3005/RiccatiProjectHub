@@ -1,5 +1,8 @@
-import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
+import { useState } from "react";
+import { Archive, ArchiveRestore, ClipboardList, Files, Pencil, Wallet } from "lucide-react";
+import ActionMenu from "./ActionMenu";
+import ProyectoArchivo from "./ProyectoArchivo";
 
 function ProyectoFichaModal({
   mostrar,
@@ -23,8 +26,10 @@ function ProyectoFichaModal({
   onChangeResponsable,
 
   onEditar,
+  onArchivo,
   onClose,
 }) {
+  const [mostrarArchivo, setMostrarArchivo] = useState(false);
   if (!mostrar) {
     return null;
   }
@@ -499,7 +504,7 @@ function ProyectoFichaModal({
                       Seleccionar estado
                     </option>
 
-                    {estados.map(
+                    {estados.filter(e => e.nombre !== "Archivado" && proyecto.estado !== "Archivado").map(
                       (estado) => (
                         <option
                           key={
@@ -540,28 +545,16 @@ function ProyectoFichaModal({
         {/* FOOTER */}
 
         <div className="riccati-modal-footer">
-          {proyecto && <Link to={`/bitacora?proyecto=${proyecto.id_proyecto}`} onClick={onClose} className="riccati-button-secondary" style={{ textDecoration: "none" }}>
-            Ver bitácora
-          </Link>}
-
-          {proyecto && <Link to={`/documentos?proyecto=${proyecto.id_proyecto}`} onClick={onClose} className="riccati-button-secondary" style={{ textDecoration: "none" }}>
-            Ver documentos
-          </Link>}
-
-          {proyecto && esAdministrador && <Link to={`/finanzas?proyecto=${proyecto.id_proyecto}`} onClick={onClose} className="riccati-button-secondary" style={{ textDecoration: "none" }}>
-            Ver finanzas
-          </Link>}
-
-          {proyecto && (
-            <button
-              type="button"
-              className="riccati-button-primary"
-              onClick={onEditar}
-              disabled={actualizando}
-            >
-              Editar proyecto
-            </button>
-          )}
+          {proyecto && <ActionMenu label={`Proyecto ${proyecto.codigo || proyecto.nombre}`} contextKey={proyecto.id_proyecto} actions={[
+            { id: "editar", label: "Editar proyecto", icon: Pencil, primary: true, disabled: actualizando, onClick: onEditar },
+            { id: "bitacora", label: "Ver bitácora", icon: ClipboardList, to: `/bitacora?proyecto=${proyecto.id_proyecto}`, onClick: onClose },
+            { id: "documentos", label: "Ver documentos", icon: Files, to: `/documentos?proyecto=${proyecto.id_proyecto}`, onClick: onClose },
+            { id: "finanzas", label: "Ver finanzas", icon: Wallet, visible: esAdministrador, to: `/finanzas?proyecto=${proyecto.id_proyecto}`, onClick: onClose },
+            { id: "archivo", label: proyecto.estado === "Archivado" ? "Reactivar proyecto" : "Archivar proyecto",
+              icon: proyecto.estado === "Archivado" ? ArchiveRestore : Archive, danger: proyecto.estado !== "Archivado",
+              visible: esAdministrador && ["Finalizado", "Archivado"].includes(proyecto.estado),
+              disabled: actualizando, onClick: () => setMostrarArchivo(true) },
+          ]}/>}
 
           <button
             type="button"
@@ -574,6 +567,7 @@ function ProyectoFichaModal({
 
         </div>
 
+        {mostrarArchivo && proyecto && <ProyectoArchivo proyecto={proyecto} onCerrar={() => setMostrarArchivo(false)} onGuardar={onArchivo}/>}
       </div>
     </div>,
     document.body

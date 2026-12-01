@@ -13,6 +13,7 @@ import Perfil from "./pages/Perfil";
 import Bitacora from "./pages/Bitacora";
 import Documentos from "./pages/Documentos";
 import Finanzas from "./pages/Finanzas";
+import Consultas from "./pages/Consultas";
 
 import RutaProtegida from "./components/RutaProtegida";
 
@@ -86,6 +87,7 @@ function App() {
 
       {/* M06 - FINANZAS / SPRINT 3 - SOLO ADMIN */}
       <Route path="/finanzas" element={<RutaProtegida soloAdministrador={true}><Finanzas /></RutaProtegida>} />
+  <Route path="/consultas" element={<RutaProtegida><Consultas /></RutaProtegida>} />
 
       {/* MI CUENTA - ambos roles */}
       <Route path="/perfil" element={

@@ -15,6 +15,7 @@ const { fechaValida } = require("../services/filtrosFecha");
 const router = express.Router();
 router.use(autenticarToken, soloAdministrador);
 
+const METODOS = ["Transferencia bancaria", "SINPE Móvil", "Depósito bancario", "Efectivo", "Cheque", "Otro"];
 const MONEDAS = ["CRC", "USD"];
 const texto = (v) => (typeof v === "string" ? v.trim() : "");
 const errorHTTP = (res, estado, mensaje, extra = {}) => res.status(estado).json({ mensaje, ...extra });
@@ -44,10 +45,14 @@ function validarDatosPago(body) {
   if (!fechaValida(fecha)) return { error: "Indica una fecha de pago válida (AAAA-MM-DD)." };
   if (fecha > hoyLocal()) return { error: "La fecha de pago no puede ser posterior a hoy." };
   const referencia = texto(body?.referencia);
+  if (!referencia) return { error: "Indica la referencia del pago." };
+  const metodo = texto(body?.metodo);
+  if (!METODOS.includes(metodo)) return { error: "Selecciona un método de pago válido." };
   if (referencia.length > 80) return { error: "La referencia no puede superar 80 caracteres." };
   const observacion = texto(body?.observacion);
+  if (metodo === "Otro" && !observacion) return { error: "Describe el método de pago en la observación." };
   if (observacion.length > 1000) return { error: "La observación no puede superar 1000 caracteres." };
-  return { fecha_pago: fecha, monto: monto.monto, centavos: monto.centavos, referencia: referencia || null, observacion: observacion || null };
+  return { fecha_pago: fecha, monto: monto.monto, centavos: monto.centavos, metodo, referencia: referencia || null, observacion: observacion || null };
 }
 
 function validarJustificacion(valor) {
@@ -79,12 +84,11 @@ function resumen(t) {
   const saldo = t.acordado - t.pagado;
   return {
     moneda: t.moneda, monto_acordado: deCentavos(t.acordado), total_pagado: deCentavos(t.pagado),
-    saldo: deCentavos(saldo), saldo_a_favor: saldo < 0, pagos_vigentes: t.pagos_vigentes,
+    saldo: deCentavos(saldo), saldo_a_favor: saldo < 0, estado_financiero: saldo > 0 ? "Pendiente" : "Pagado", pagos_vigentes: t.pagos_vigentes,
   };
 }
 
-// Decisión del usuario: un pago que supera el monto acordado se permite, pero con aviso.
-// El servidor exige confirmación explícita (`confirmar_excedente: true`) para registrarlo.
+// Al modificar el monto acordado se advierte si los pagos históricos lo superan.
 function requiereConfirmacion(res, acordado, nuevoTotal, moneda, accion) {
   const excedente = nuevoTotal - acordado;
   return errorHTTP(res, 409,
@@ -119,7 +123,7 @@ router.get("/proyectos/:id", validarProyecto, async (req, res) => {
            LEFT JOIN usuarios ua ON ua.id_usuario = f.id_usuario_actualiza
           WHERE f.id_proyecto = $1`, [id]),
       pool.query(
-        `SELECT p.id_pago, p.fecha_pago::text AS fecha_pago, p.monto::text AS monto, p.referencia, p.observacion,
+        `SELECT p.id_pago, p.fecha_pago::text AS fecha_pago, p.monto::text AS monto, p.referencia, p.observacion, p.metodo,
                 p.estado, p.registrado_en, p.actualizado_en, CONCAT(u.nombre, ' ', u.apellidos) AS usuario_registra,
                 (SELECT COUNT(*)::int FROM pagos_correcciones c WHERE c.id_pago = p.id_pago) AS correcciones
            FROM pagos_proyecto p
@@ -136,10 +140,11 @@ router.get("/proyectos/:id", validarProyecto, async (req, res) => {
     return res.json({
       proyecto: req.proyecto, finanzas: finanzas.rows[0] || null, resumen: resumen(t),
       pagos: pagos.rows, cambios_monto: cambios.rows,
+      estado_financiero: t ? resumen(t).estado_financiero : "Sin definir",
     });
   } catch (error) {
     console.error("Error consultando finanzas:", error);
-    return errorHTTP(res, 500, "No fue posible consultar la información financiera. Comprueba que ejecutaste la migración 10.");
+    return errorHTTP(res, 500, "No fue posible consultar la información financiera. Comprueba que ejecutaste las migraciones 10 y 12.");
   }
 });
 
@@ -202,7 +207,7 @@ router.put("/proyectos/:id/monto", validarProyecto, async (req, res) => {
 });
 
 // POST /api/finanzas/proyectos/:id/pagos — registrar pago recibido (HU-M06-02).
-// Body: { fecha_pago, monto, referencia?, observacion?, confirmar_excedente? }
+// Body: { fecha_pago, monto, metodo, referencia, observacion? }
 router.post("/proyectos/:id/pagos", validarProyecto, async (req, res) => {
   const id = Number(req.params.id);
   const datos = validarDatosPago(req.body);
@@ -219,21 +224,18 @@ router.post("/proyectos/:id/pagos", validarProyecto, async (req, res) => {
     }
     const t = await totales(conexion, id);
     const nuevoTotal = t.pagado + datos.centavos;
-    if (nuevoTotal > t.acordado && req.body?.confirmar_excedente !== true) {
+    if (nuevoTotal > t.acordado) {
       await conexion.query("ROLLBACK");
-      return requiereConfirmacion(res, t.acordado, nuevoTotal, t.moneda, "Este pago");
+      return errorHTTP(res, 409, "El pago no puede superar el saldo pendiente.");
     }
     const r = await conexion.query(
-      `INSERT INTO pagos_proyecto (id_proyecto, fecha_pago, monto, referencia, observacion, id_usuario_registra)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id_pago`,
-      [id, datos.fecha_pago, datos.monto, datos.referencia, datos.observacion, req.usuario.idUsuario]);
+      `INSERT INTO pagos_proyecto (id_proyecto, fecha_pago, monto, referencia, observacion, id_usuario_registra, metodo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id_pago`,
+      [id, datos.fecha_pago, datos.monto, datos.referencia, datos.observacion, req.usuario.idUsuario, datos.metodo]);
     await conexion.query("COMMIT");
-    const nuevo = resumen(await totales(pool, id));
     return res.status(201).json({
-      mensaje: nuevo.saldo_a_favor
-        ? "Pago registrado. Atención: lo pagado supera el monto acordado; el proyecto queda con saldo a favor del cliente."
-        : "Pago registrado. El saldo del proyecto se actualizó.",
-      id_pago: r.rows[0].id_pago, resumen: nuevo,
+      mensaje: "Pago registrado. El saldo del proyecto se actualizó.",
+      id_pago: r.rows[0].id_pago, resumen: resumen(await totales(pool, id)),
     });
   } catch (error) {
     if (conexion) await conexion.query("ROLLBACK").catch(() => {});
@@ -248,16 +250,16 @@ router.post("/proyectos/:id/pagos", validarProyecto, async (req, res) => {
 async function bloquearPago(conexion, idPago) {
   const r = await conexion.query(
     `SELECT p.id_pago, p.id_proyecto, p.fecha_pago::text AS fecha_pago, p.monto::text AS monto,
-            p.referencia, p.observacion, p.estado
+            p.referencia, p.observacion, p.estado, p.metodo
        FROM pagos_proyecto p WHERE p.id_pago = $1 FOR UPDATE`, [idPago]);
   if (!r.rowCount) return null;
   await conexion.query("SELECT 1 FROM finanzas_proyecto WHERE id_proyecto = $1 FOR UPDATE", [r.rows[0].id_proyecto]);
   return r.rows[0];
 }
-const instantanea = (p) => ({ fecha_pago: p.fecha_pago, monto: p.monto, referencia: p.referencia ?? null, observacion: p.observacion ?? null });
+const instantanea = (p) => ({ fecha_pago: p.fecha_pago, monto: p.monto, referencia: p.referencia ?? null, observacion: p.observacion ?? null, metodo: p.metodo ?? null });
 
 // PUT /api/finanzas/pagos/:id — corregir un pago (HU-M06-03, RN-015).
-// Body: { fecha_pago, monto, referencia?, observacion?, justificacion, confirmar_excedente? }
+// Body: { fecha_pago, monto, metodo, referencia, observacion?, justificacion }
 router.put("/pagos/:id", async (req, res) => {
   if (!idValido(req.params.id)) return errorHTTP(res, 400, "Pago inválido.");
   const datos = validarDatosPago(req.body);
@@ -279,14 +281,14 @@ router.put("/pagos/:id", async (req, res) => {
     }
     const t = await totales(conexion, pago.id_proyecto);
     const nuevoTotal = t.pagado - aCentavos(pago.monto) + datos.centavos;
-    if (nuevoTotal > t.acordado && datos.centavos > aCentavos(pago.monto) && req.body?.confirmar_excedente !== true) {
+    if (nuevoTotal > t.acordado && datos.centavos > aCentavos(pago.monto)) {
       await conexion.query("ROLLBACK");
-      return requiereConfirmacion(res, t.acordado, nuevoTotal, t.moneda, "La corrección");
+      return errorHTTP(res, 409, "La corrección no puede aumentar el pago por encima del saldo pendiente.");
     }
     await conexion.query(
-      `UPDATE pagos_proyecto SET fecha_pago = $1, monto = $2, referencia = $3, observacion = $4, actualizado_en = CURRENT_TIMESTAMP
+      `UPDATE pagos_proyecto SET fecha_pago = $1, monto = $2, referencia = $3, observacion = $4, actualizado_en = CURRENT_TIMESTAMP, metodo = $6
         WHERE id_pago = $5`,
-      [datos.fecha_pago, datos.monto, datos.referencia, datos.observacion, pago.id_pago]);
+      [datos.fecha_pago, datos.monto, datos.referencia, datos.observacion, pago.id_pago, datos.metodo]);
     await conexion.query(
       `INSERT INTO pagos_correcciones (id_pago, tipo, anterior, nuevo, justificacion, id_usuario)
        VALUES ($1, 'CORRECCION', $2::jsonb, $3::jsonb, $4, $5)`,

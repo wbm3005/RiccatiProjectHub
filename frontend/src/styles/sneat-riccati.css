@@ -282,6 +282,17 @@ input[type="date"]::-webkit-calendar-picker-indicator {filter:none;}
 
 /* Acciones e historial del Sprint 3 */
 .rp-accion {min-height:36px;padding:7px 10px;white-space:nowrap;}
+.rp-action-group {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.rp-action-group a {text-decoration:none;}
+.rp-action-menu-trigger {justify-content:center;min-width:36px;padding:7px;}
+.rp-action-menu {position:fixed;inset:0 auto auto 0;margin:0;min-width:190px;max-width:calc(100vw - 16px);overflow-y:auto;overflow-anchor:none;padding:5px;border:1px solid var(--rp-line);border-radius:8px;background:var(--rp-surface);color:var(--rp-ink);box-shadow:0 8px 24px rgba(0,0,0,.16);transition:none!important;}
+.rp-action-menu-item {display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:9px 12px;border:0;border-radius:4px;background:transparent;color:var(--rp-ink);font:inherit;font-size:13px;text-align:left;text-decoration:none;cursor:pointer;}
+.rp-action-menu-item svg {flex-shrink:0;}
+.rp-action-menu-item:hover,.rp-action-menu-item:focus-visible {background:var(--rp-hover);color:var(--rp-ink);}
+.rp-action-menu-item:focus-visible,.rp-action-menu-trigger:focus-visible {outline:2px solid var(--rp-accent);outline-offset:-2px;}
+.rp-action-menu-item.is-danger {color:var(--ui-danger);}
+.rp-action-menu-item[aria-disabled="true"] {opacity:.5;cursor:not-allowed;}
+[data-bs-theme="dark"] .rp-action-menu {box-shadow:0 8px 24px rgba(0,0,0,.35);}
 .rp-historial-responsable {margin-top:12px;padding-top:9px;border-top:1px solid var(--rp-line);color:var(--rp-muted);font-size:12px;overflow-wrap:anywhere;}
 .rp-historial-responsable strong {color:var(--rp-ink);}
 .documentos-tabla .riccati-s2-actions, .finanzas-tabla .riccati-s2-actions {flex-wrap:wrap;min-width:175px;}

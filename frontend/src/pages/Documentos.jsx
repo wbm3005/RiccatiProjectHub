@@ -2,6 +2,7 @@
 // HU-M05-01 (adjuntar), HU-M05-02 (clasificar), HU-M05-03 (consultar y abrir),
 // HU-M05-04 (nueva versión), HU-M05-05 (buscar y filtrar), HU-M05-06 (inactivar).
 import FormField from "../components/FormField";
+import ActionMenu from "../components/ActionMenu";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -413,16 +414,25 @@ export default function Documentos() {
                   {d.usuario_actualiza && <small className="documentos-meta">Reclasificado por {d.usuario_actualiza}</small>}</td>
                 <td><span className="documentos-fecha">{fechaTexto(d.creado_en)}</span></td>
                 <td>{d.usuario_carga}</td>
-                <td><div className="riccati-s2-actions">
-                  {esArchivo ? <>
-                    {VISTA_PREVIA.includes(d.tipo_mime) && <button type="button" className="riccati-button-secondary rp-accion" onClick={() => abrirArchivo(d, "ver")} disabled={Boolean(abriendo)}><Eye size={16}/> {abriendo === `${clave}-ver` ? "Abriendo..." : "Abrir"}</button>}
-                    <button type="button" className="riccati-button-secondary rp-accion" onClick={() => abrirArchivo(d, "descarga")} disabled={Boolean(abriendo)}><Download size={16}/> {abriendo === `${clave}-descarga` ? "Descargando..." : "Descargar"}</button>
-                    {d.puede_versionar && <button type="button" className="riccati-button-secondary rp-accion" title="Cargar nueva versión" aria-label={`Cargar nueva versión de ${d.nombre}`} onClick={() => abrirModal("version", d)}><FileUp size={16} aria-hidden="true"/> Nueva versión</button>}
-                    <button type="button" className="riccati-button-secondary rp-accion" title="Historial de versiones" aria-label={`Historial de versiones de ${d.nombre}`} onClick={() => abrirModal("historial", d)}><History size={16} aria-hidden="true"/> Historial</button>
-                  </> : urlSegura(d.url_externa) && <a className="riccati-button-secondary rp-accion documentos-enlace" href={d.url_externa} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/> Abrir vínculo</a>}
-                  {d.puede_reclasificar && <button type="button" className="riccati-button-secondary rp-accion" title="Cambiar clasificación" aria-label={`Cambiar clasificación de ${d.nombre}`} onClick={() => abrirModal("clasificar", d)}><Pencil size={15} aria-hidden="true"/> Clasificar</button>}
-                  {d.puede_inactivar && <button type="button" className="riccati-button-danger rp-accion" title="Inactivar documento" aria-label={`Inactivar ${d.nombre}`} onClick={() => abrirModal("inactivar", d)}><Ban size={16} aria-hidden="true"/> Inactivar</button>}
-                </div></td>
+                <td><ActionMenu label={d.nombre} contextKey={idSeleccionado} actions={[
+                  { id: "abrir", label: abriendo === `${clave}-ver` ? "Abriendo..." : "Abrir", icon: Eye,
+                    visible: esArchivo && VISTA_PREVIA.includes(d.tipo_mime), disabled: Boolean(abriendo), onClick: () => abrirArchivo(d, "ver") },
+                  { id: "descargar", label: abriendo === `${clave}-descarga` ? "Descargando..." : "Descargar", icon: Download,
+                    visible: esArchivo, disabled: Boolean(abriendo), onClick: () => abrirArchivo(d, "descarga") },
+                  // Without preview, history is the second primary action.
+                  { id: "historial-sin-vista", label: "Historial", icon: History, ariaLabel: `Historial de versiones de ${d.nombre}`,
+                    visible: esArchivo && !VISTA_PREVIA.includes(d.tipo_mime), onClick: () => abrirModal("historial", d) },
+                  { id: "version", label: "Nueva versión", icon: FileUp, ariaLabel: `Cargar nueva versión de ${d.nombre}`,
+                    visible: esArchivo && Boolean(d.puede_versionar), onClick: () => abrirModal("version", d) },
+                  { id: "historial", label: "Historial", icon: History, ariaLabel: `Historial de versiones de ${d.nombre}`,
+                    visible: esArchivo && VISTA_PREVIA.includes(d.tipo_mime), onClick: () => abrirModal("historial", d) },
+                  { id: "vinculo", label: "Abrir vínculo", icon: ExternalLink,
+                    visible: !esArchivo && urlSegura(d.url_externa), href: d.url_externa, target: "_blank" },
+                  { id: "clasificar", label: "Clasificar", icon: Pencil, ariaLabel: `Cambiar clasificación de ${d.nombre}`,
+                    visible: Boolean(d.puede_reclasificar), onClick: () => abrirModal("clasificar", d) },
+                  { id: "inactivar", label: "Inactivar", icon: Ban, ariaLabel: `Inactivar ${d.nombre}`, danger: true,
+                    visible: Boolean(d.puede_inactivar), onClick: () => abrirModal("inactivar", d) },
+                ]}/></td>
               </tr>;
             })}
           </tbody></table></div>}

@@ -13,6 +13,7 @@ export default function Sidebar({ onClose }) {
     ["/proyectos", "Proyectos", FolderKanban],
     ["/bitacora", "Bitácora", ClipboardList],
     ["/documentos", "Documentos", FileText],
+    ["/consultas", "Consultas e indicadores", LayoutDashboard],
     ...(usuario?.rol === "Administrador" ? [["/finanzas", "Finanzas", Wallet]] : []),
     ["/perfil", "Mi cuenta", UserRound, "PERSONAL"],
   ];
