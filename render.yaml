@@ -1,0 +1,33 @@
+# Blueprint de Render: crea el backend (API) y el frontend (sitio estático).
+# Las variables marcadas con sync: false se llenan en el panel de Render.
+services:
+  - type: web
+    name: riccati-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 30m
+      - key: CORS_ORIGIN
+        sync: false
+
+  - type: web
+    name: riccati-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

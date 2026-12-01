@@ -1,5 +1,6 @@
 // Sprint 3 · M06 Control financiero básico (HU-M06-01, HU-M06-02, HU-M06-03). Solo administrador.
-const API = "http://localhost:3000/api/finanzas";
+import { API_BASE } from "./api.js";
+const API = `${API_BASE}/finanzas`;
 
 async function solicitud(ruta, configuracion = {}) {
   const token = localStorage.getItem("tokenRiccati");

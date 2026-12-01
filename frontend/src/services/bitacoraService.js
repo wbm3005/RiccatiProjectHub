@@ -1,4 +1,5 @@
-const API = "http://localhost:3000/api/bitacora";
+import { API_BASE } from "./api.js";
+const API = `${API_BASE}/bitacora`;
 
 async function solicitud(ruta, configuracion = {}) {
   const token = localStorage.getItem("tokenRiccati");

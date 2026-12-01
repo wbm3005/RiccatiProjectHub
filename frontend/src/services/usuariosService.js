@@ -1,5 +1,6 @@
+import { API_BASE } from "./api.js";
 const API_URL =
-  "http://localhost:3000/api/usuarios";
+  `${API_BASE}/usuarios`;
 
 
 /* =====================================================
@@ -192,4 +193,4 @@ export async function cambiarEstadoUsuario(idUsuario, estado) {
     body: JSON.stringify({ estado }),
   });
   return procesarRespuesta(respuesta);
-}
+}

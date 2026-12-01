@@ -1,5 +1,6 @@
+import { API_BASE } from "./api.js";
 const API_URL =
-  "http://localhost:3000/api/clientes";
+  `${API_BASE}/clientes`;
 
 
 /* =====================================================

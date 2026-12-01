@@ -1,5 +1,6 @@
 // Sprint 3 · M05 Gestión documental (HU-M05-01, HU-M05-02, HU-M05-03).
-const API = "http://localhost:3000/api/documentos";
+import { API_BASE } from "./api.js";
+const API = `${API_BASE}/documentos`;
 
 export const TAMANO_MAXIMO = 10 * 1024 * 1024; // Igual al límite del servidor.
 export const EXTENSIONES_PERMITIDAS = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "jpg", "jpeg", "png", "dwg"];

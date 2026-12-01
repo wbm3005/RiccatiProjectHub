@@ -40,7 +40,16 @@ const PORT =
 // MIDDLEWARE
 // =====================================================
 
-app.use(cors());
+// CORS_ORIGIN: URL(s) del frontend separadas por coma (ej. https://riccati.onrender.com).
+// Si no se define, se permite cualquier origen (útil en desarrollo).
+const origenesPermitidos = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((origen) => origen.trim())
+  .filter(Boolean);
+
+app.use(
+  cors(origenesPermitidos.length ? { origin: origenesPermitidos } : undefined)
+);
 app.use(express.json());
 
 

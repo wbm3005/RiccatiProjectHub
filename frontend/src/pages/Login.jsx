@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
+import { API_BASE } from "../services/api.js";
 
 function Login() {
   const [visible, setVisible] = useState(false);
@@ -21,7 +22,7 @@ function Login() {
 
     try {
       const respuesta = await fetch(
-        "http://localhost:3000/api/auth/login",
+        `${API_BASE}/auth/login`,
         {
           method: "POST",
           headers: {

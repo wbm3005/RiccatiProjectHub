@@ -1,4 +1,5 @@
-const API = "http://localhost:3000/api";
+import { API_BASE } from "./api.js";
+const API = `${API_BASE}`;
 
 export async function solicitudConsulta(ruta, opciones = {}) {
   const respuesta = await fetch(API + ruta, {

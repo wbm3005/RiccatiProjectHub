@@ -1,4 +1,5 @@
-const API_AUTH = "http://localhost:3000/api/auth";
+import { API_BASE } from "./api.js";
+const API_AUTH = `${API_BASE}/auth`;
 
 export async function cambiarMiPassword(datos) {
   const token = localStorage.getItem("tokenRiccati");
