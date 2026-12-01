@@ -3,7 +3,9 @@ const pool = require("../db");
 
 const {
   autenticarToken,
+  soloAdministrador,
 } = require("../middleware/auth.middleware");
+const { idValido } = require("../services/accesoProyecto");
 
 const router = express.Router();
 
@@ -13,6 +15,56 @@ const router = express.Router();
 // =====================================================
 
 router.use(autenticarToken);
+
+router.post("/:id/archivo", soloAdministrador, async (req, res) => {
+  const { accion, confirmar, justificacion } = req.body || {};
+  if (!idValido(req.params.id) || !["archivar", "reactivar"].includes(accion) || confirmar !== true) {
+    return res.status(400).json({ mensaje: "Confirma una acción válida para el proyecto." });
+  }
+  const motivo = typeof justificacion === "string" ? justificacion.trim() : "";
+  if (motivo.length > 1000) return res.status(400).json({ mensaje: "La justificación no puede superar 1000 caracteres." });
+  const archivar = accion === "archivar";
+  const anterior = archivar ? "Finalizado" : "Archivado";
+  const siguiente = archivar ? "Archivado" : "Finalizado";
+  let db;
+  try {
+    db = await pool.connect();
+    await db.query("BEGIN");
+    const { rows: [proyecto] } = await db.query(
+      `SELECT e.nombre AS estado FROM proyectos p JOIN estados_proyecto e USING (id_estado)
+       WHERE p.id_proyecto = $1 FOR UPDATE OF p`, [req.params.id]
+    );
+    if (!proyecto || proyecto.estado !== anterior) {
+      await db.query("ROLLBACK");
+      return res.status(proyecto ? 409 : 404).json({ mensaje: proyecto ? `El proyecto debe estar en estado ${anterior}.` : "Proyecto no encontrado." });
+    }
+    if (archivar) {
+      await db.query("SELECT 1 FROM finanzas_proyecto WHERE id_proyecto = $1 FOR UPDATE", [req.params.id]);
+      const { rows: [saldo] } = await db.query(
+        "SELECT saldo_pendiente, moneda FROM saldo_financiero_proyecto WHERE id_proyecto = $1 AND saldo_pendiente > 0",
+        [req.params.id]
+      );
+      if (saldo && !motivo) {
+        await db.query("ROLLBACK");
+        return res.status(409).json({ codigo: "SALDO_PENDIENTE", ...saldo, mensaje: "El proyecto tiene saldo pendiente. Indica por qué deseas archivarlo." });
+      }
+    }
+    await db.query(
+      `UPDATE proyectos SET id_estado = (SELECT id_estado FROM estados_proyecto WHERE nombre = $2),
+       actualizado_en = CURRENT_TIMESTAMP WHERE id_proyecto = $1`, [req.params.id, siguiente]
+    );
+    await db.query(
+      "INSERT INTO proyecto_archivo_historial (id_proyecto, id_usuario, accion, justificacion) VALUES ($1, $2, $3, $4)",
+      [req.params.id, req.usuario.idUsuario, accion, motivo || null]
+    );
+    await db.query("COMMIT");
+    return res.json({ estado: siguiente, mensaje: archivar ? "Proyecto archivado." : "Proyecto reactivado." });
+  } catch (error) {
+    if (db) await db.query("ROLLBACK").catch(() => {});
+    console.error("Error en archivo del proyecto:", error);
+    return res.status(500).json({ mensaje: "No fue posible cambiar el estado de archivo." });
+  } finally { db?.release(); }
+});
 
 
 // =====================================================
@@ -161,9 +213,13 @@ router.get("/", async (req, res) => {
           ON pu.id_usuario =
              u.id_usuario
 
+        WHERE ($1 OR EXISTS (
+          SELECT 1 FROM proyecto_usuarios acceso WHERE acceso.id_proyecto = p.id_proyecto
+            AND acceso.id_usuario = $2 AND acceso.activo
+        ))
         ORDER BY
           p.id_proyecto DESC
-      `);
+      `, [req.usuario.rol === "Administrador", req.usuario.idUsuario]);
 
     return res.json(
       resultado.rows
@@ -241,9 +297,12 @@ router.get("/:id", async (req, res) => {
           ON p.id_contacto_principal =
              cc.id_contacto
 
-        WHERE p.id_proyecto = $1
+        WHERE p.id_proyecto = $1 AND ($2 OR EXISTS (
+          SELECT 1 FROM proyecto_usuarios acceso WHERE acceso.id_proyecto = p.id_proyecto
+            AND acceso.id_usuario = $3 AND acceso.activo
+        ))
         `,
-        [id]
+        [id, req.usuario.rol === "Administrador", req.usuario.idUsuario]
       );
 
 
@@ -1163,6 +1222,10 @@ router.put(
       const estado =
         estadoResultado.rows[0];
 
+      if (estado.nombre === "Archivado") {
+        return res.status(400).json({ mensaje: "Usa la acción Archivar proyecto." });
+      }
+
 
       const resultado =
         await pool.query(
@@ -1185,6 +1248,7 @@ router.put(
               CURRENT_TIMESTAMP
 
           WHERE id_proyecto = $3
+            AND id_estado NOT IN (SELECT id_estado FROM estados_proyecto WHERE nombre = 'Archivado')
 
           RETURNING *
           `,

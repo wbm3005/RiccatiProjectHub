@@ -1,6 +1,7 @@
 // Sprint 3 · M06 Control financiero básico (captura). Solo administrador.
 // HU-M06-01 Registrar monto acordado · HU-M06-02 Registrar pagos recibidos · HU-M06-03 Corregir pagos.
 import FormField from "../components/FormField";
+import SaldosPendientes from "../components/SaldosPendientes";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -92,23 +93,21 @@ function ModalMonto({ finanzas, tienePagos, proyecto, guardando, error, aviso, o
 }
 
 // HU-M06-02 (registrar) y HU-M06-03 (corregir) comparten el formulario del pago.
-function ModalPago({ pago, finanzas, resumen, guardando, error, aviso, onEditar, onCerrar, onGuardar }) {
+function ModalPago({ pago, finanzas, resumen, guardando, error, onCerrar, onGuardar }) {
   const corrigiendo = Boolean(pago);
   const [form, setForm] = useState({
     fecha_pago: pago?.fecha_pago || hoy(), monto: pago ? String(Number(pago.monto)) : "",
-    referencia: pago?.referencia || "", observacion: pago?.observacion || "", justificacion: "",
+    metodo: pago?.metodo || "", referencia: pago?.referencia || "", observacion: pago?.observacion || "", justificacion: "",
   });
-  const [confirmado, setConfirmado] = useState(false);
-  const cambio = (e) => { setForm(a => ({ ...a, [e.target.name]: e.target.value })); setConfirmado(false); if (["monto", "moneda"].includes(e.target.name)) onEditar(); };
+  const cambio = (e) => setForm(a => ({ ...a, [e.target.name]: e.target.value }));
   const moneda = finanzas.moneda;
   return <Modal etiqueta="M06 · CONTROL FINANCIERO" titulo={corrigiendo ? "Corregir pago" : "Registrar pago recibido"}
     subtitulo={corrigiendo ? `Pago del ${fechaCorta(pago.fecha_pago)} por ${formatoMoneda(pago.monto, moneda)}` : `Saldo pendiente: ${formatoMoneda(resumen.saldo, moneda)}`}
     guardando={guardando} onCerrar={onCerrar}>
-    <form className="bitacora-modal-form" onSubmit={e => { e.preventDefault(); onGuardar({ ...form, confirmar_excedente: confirmado }); }}>
+    <form className="bitacora-modal-form" onSubmit={e => { e.preventDefault(); onGuardar(form); }}>
       <div className="riccati-modal-body">
-        {error && !aviso && <div className="login-error" role="alert">{error}</div>}
+        {error && <div className="login-error" role="alert">{error}</div>}
         {corrigiendo && <div className="bitacora-alert"><ShieldAlert size={19}/><span>El pago no se elimina: se guardan los valores anteriores y los nuevos con tu nombre, la fecha y la justificación.</span></div>}
-        <AvisoExcedente aviso={aviso} confirmado={confirmado} onConfirmar={setConfirmado}/>
         <div className="finanzas-campos">
           <FormField className="riccati-form-group">
             <label htmlFor="pago-fecha">Fecha del pago *</label>
@@ -121,19 +120,26 @@ function ModalPago({ pago, finanzas, resumen, guardando, error, aviso, onEditar,
           </FormField>
         </div>
         <FormField className="riccati-form-group">
-          <label htmlFor="pago-referencia">Referencia o comprobante (opcional)</label>
-          <input id="pago-referencia" className="riccati-input" name="referencia" value={form.referencia} onChange={cambio} maxLength={80} placeholder="Ej.: Transferencia 123456"/>
+          <label htmlFor="pago-metodo">Método de pago *</label>
+          <select id="pago-metodo" className="riccati-select" name="metodo" value={form.metodo} onChange={cambio} required>
+            <option value="">Seleccionar método</option>
+            {["Transferencia bancaria", "SINPE Móvil", "Depósito bancario", "Efectivo", "Cheque", "Otro"].map(m => <option key={m}>{m}</option>)}
+          </select>
         </FormField>
         <FormField className="riccati-form-group">
-          <label htmlFor="pago-observacion">Observación (opcional)</label>
-          <textarea id="pago-observacion" className="riccati-input" name="observacion" value={form.observacion} onChange={cambio} maxLength={1000} rows={2} placeholder="Ej.: Adelanto del 30 %"/>
+          <label htmlFor="pago-referencia">Referencia o comprobante *</label>
+          <input id="pago-referencia" className="riccati-input" name="referencia" value={form.referencia} onChange={cambio} required maxLength={80} placeholder="Ej.: Transferencia 123456"/>
+        </FormField>
+        <FormField className="riccati-form-group">
+          <label htmlFor="pago-observacion">{form.metodo === "Otro" ? "Descripción del método *" : "Observación (opcional)"}</label>
+          <textarea id="pago-observacion" className="riccati-input" name="observacion" value={form.observacion} onChange={cambio} required={form.metodo === "Otro"} maxLength={1000} rows={2} placeholder="Ej.: Adelanto del 30 %"/>
         </FormField>
         {corrigiendo && <FormField className="riccati-form-group">
           <label htmlFor="pago-justificacion">Justificación de la corrección *</label>
           <textarea id="pago-justificacion" className="riccati-input" name="justificacion" value={form.justificacion} onChange={cambio} required minLength={10} maxLength={1000} rows={3} placeholder="Ej.: El monto del comprobante es distinto al digitado"/>
         </FormField>}
       </div>
-      <Pie guardando={guardando} onCerrar={onCerrar} texto={corrigiendo ? "Guardar corrección" : "Registrar pago"} deshabilitado={Boolean(aviso) && !confirmado}/>
+      <Pie guardando={guardando} onCerrar={onCerrar} texto={corrigiendo ? "Guardar corrección" : "Registrar pago"}/>
     </form>
   </Modal>;
 }
@@ -159,7 +165,7 @@ function ModalAnular({ pago, moneda, guardando, error, onCerrar, onGuardar }) {
   </Modal>;
 }
 
-const CAMPOS = [["fecha_pago", "Fecha"], ["monto", "Monto"], ["referencia", "Referencia"], ["observacion", "Observación"]];
+const CAMPOS = [["fecha_pago", "Fecha"], ["monto", "Monto"], ["metodo", "Método"], ["referencia", "Referencia"], ["observacion", "Observación"]];
 function valorCampo(campo, valor, moneda) {
   if (valor === null || valor === undefined || valor === "") return "—";
   if (campo === "monto") return formatoMoneda(valor, moneda);
@@ -279,6 +285,7 @@ export default function Finanzas() {
   return <RiccatiLayout paginaActiva="finanzas">
     <div className="bitacora-pagina">
       <PageHeader titulo="Finanzas de proyectos" descripcion="Registra el monto acordado y los pagos recibidos de cada proyecto, y corrige pagos sin perder su historial." />
+      <SaldosPendientes revision={recargar}/>
       {mensaje.texto && <div className={mensaje.alerta ? "finanzas-aviso finanzas-aviso-banner" : "riccati-s2-success"} role="status">{mensaje.alerta ? <TriangleAlert size={19}/> : <Check size={19}/>}<span>{mensaje.texto}</span><button type="button" aria-label="Cerrar mensaje" onClick={() => setMensaje({ texto: "", alerta: false })}><X size={17}/></button></div>}
       {errorProyectos && <div className="login-error" role="alert">{errorProyectos}</div>}
       <section className="riccati-panel bitacora-selector">
@@ -296,7 +303,7 @@ export default function Finanzas() {
 
       {idSeleccionado && datos && !finanzas && <section className="riccati-panel bitacora-vacio finanzas-vacio">
         <CircleDollarSign size={37}/>
-        <h3>Este proyecto aún no tiene monto acordado</h3>
+        <h3>Estado financiero: Sin definir</h3>
         <p>Registra el monto acordado con el cliente para establecer su referencia financiera. Sin él no se pueden registrar pagos.</p>
         <button type="button" className="riccati-button-primary" onClick={() => abrir("monto")}><Plus size={18}/> Registrar monto acordado</button>
       </section>}
@@ -305,7 +312,7 @@ export default function Finanzas() {
         <section className="bitacora-estadisticas finanzas-estadisticas">
           <div className="bitacora-kpi"><div className="bitacora-kpi-icono morado"><Wallet size={22}/></div><div><span>MONTO ACORDADO</span><strong>{formatoMoneda(finanzas.monto_acordado, moneda)}</strong><small>{NOMBRE_MONEDA[moneda]}</small></div></div>
           <div className="bitacora-kpi"><div className="bitacora-kpi-icono verde"><HandCoins size={22}/></div><div><span>TOTAL PAGADO</span><strong>{formatoMoneda(resumen.total_pagado, moneda)}</strong><small>{resumen.pagos_vigentes} pago(s) vigente(s)</small></div></div>
-          <div className={`bitacora-kpi${saldoAFavor ? " finanzas-kpi-alerta" : ""}`}><div className="bitacora-kpi-icono naranja"><Banknote size={22}/></div><div><span>{saldoAFavor ? "SALDO A FAVOR DEL CLIENTE" : "SALDO PENDIENTE"}</span><strong>{formatoMoneda(Math.abs(Number(resumen.saldo)), moneda)}</strong><small>{saldoAFavor ? "Lo pagado supera el monto acordado" : "Monto acordado menos pagos vigentes"}</small></div></div>
+          <div className={`bitacora-kpi${saldoAFavor ? " finanzas-kpi-alerta" : ""}`}><div className="bitacora-kpi-icono naranja"><Banknote size={22}/></div><div><span>{saldoAFavor ? "SALDO A FAVOR DEL CLIENTE" : "SALDO PENDIENTE"}</span><strong>{formatoMoneda(Math.abs(Number(resumen.saldo)), moneda)}</strong><small>Estado financiero: {resumen.estado_financiero}</small></div></div>
         </section>
 
         <section className="riccati-panel bitacora-panel">
@@ -323,12 +330,13 @@ export default function Finanzas() {
             <button type="button" className="riccati-button-secondary rp-accion" onClick={() => setRecargar(n => n + 1)}><RefreshCcw size={17}/> Actualizar</button>
           </div>
           {pagos.length === 0 ? <div className="bitacora-vacio"><ReceiptText size={37}/><h3>Aún no hay pagos registrados</h3><p>Usa «Registrar pago» cada vez que el cliente realice un abono.</p></div>
-            : <div className="riccati-table-wrapper"><table className="riccati-table finanzas-tabla"><thead><tr><th>FECHA</th><th>MONTO</th><th>REFERENCIA</th><th>ESTADO</th><th>REGISTRADO POR</th><th>ACCIONES</th></tr></thead><tbody>
+            : <div className="riccati-table-wrapper"><table className="riccati-table finanzas-tabla"><thead><tr><th>FECHA</th><th>MONTO</th><th>MÉTODO</th><th>REFERENCIA</th><th>ESTADO</th><th>REGISTRADO POR</th><th>ACCIONES</th></tr></thead><tbody>
               {pagos.map(p => {
                 const anulado = p.estado === "ANULADO";
                 return <tr key={p.id_pago} className={anulado ? "finanzas-fila-anulada" : ""}>
                   <td><span className="finanzas-fecha">{fechaCorta(p.fecha_pago)}</span></td>
                   <td><strong className="finanzas-monto">{formatoMoneda(p.monto, moneda)}</strong></td>
+                  <td>{p.metodo || "Sin registrar"}</td>
                   <td><div className="riccati-s2-doble"><span>{p.referencia || "Sin referencia"}</span>{p.observacion && <small>{p.observacion}</small>}</div></td>
                   <td><span className={`riccati-badge ${anulado ? "riccati-badge-red" : "riccati-badge-green"}`}>{anulado ? "Anulado" : "Vigente"}</span>{p.correcciones > 0 && !anulado && <small className="finanzas-meta">Corregido {p.correcciones} vez/veces</small>}</td>
                   <td><div className="riccati-s2-doble"><span>{p.usuario_registra}</span><small>{fechaHora(p.registrado_en)}</small></div></td>
@@ -346,7 +354,7 @@ export default function Finanzas() {
 
       {modal === "monto" && <ModalMonto finanzas={finanzas} tienePagos={pagos.length > 0} proyecto={datos?.proyecto} guardando={guardando} error={errorModal} aviso={aviso} onEditar={() => setAviso("")} onCerrar={cerrar}
         onGuardar={form => ejecutar(() => guardarMontoAcordado(idSeleccionado, form))}/>}
-      {(modal === "pago" || modal === "corregir") && finanzas && <ModalPago pago={modal === "corregir" ? pagoActivo : null} finanzas={finanzas} resumen={resumen} guardando={guardando} error={errorModal} aviso={aviso} onEditar={() => setAviso("")} onCerrar={cerrar}
+      {(modal === "pago" || modal === "corregir") && finanzas && <ModalPago pago={modal === "corregir" ? pagoActivo : null} finanzas={finanzas} resumen={resumen} guardando={guardando} error={errorModal} onCerrar={cerrar}
         onGuardar={form => ejecutar(() => modal === "corregir" ? corregirPago(pagoActivo.id_pago, form) : registrarPago(idSeleccionado, form))}/>}
       {modal === "anular" && pagoActivo && <ModalAnular pago={pagoActivo} moneda={moneda} guardando={guardando} error={errorModal} onCerrar={cerrar}
         onGuardar={justificacion => ejecutar(() => anularPago(pagoActivo.id_pago, justificacion))}/>}

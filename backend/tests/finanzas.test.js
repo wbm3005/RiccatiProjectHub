@@ -36,24 +36,27 @@ test("M06: montos en céntimos sin errores de redondeo", () => {
   for (const malo of ["0", "-1", "1.234", "abc", "", "1e5"]) assert.ok(analizarMonto(malo).error, malo);
 });
 
-test("M06: permisos, RN-013 y aviso de sobrepago", async t => {
+test("M06: permisos, saldo y rechazo de sobrepago", async t => {
   const llamar = await servidor(t, app => app.use("/api/finanzas", router));
   const colaborador = { "x-role": "Colaborador", "x-user": "2" };
   let r = await llamar("/api/finanzas/proyectos/1", { headers: colaborador });
   assert.equal(r.status, 403, "un colaborador no accede a finanzas");
-  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { fecha_pago: hoy, monto: "600" } });
+  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { referencia: "REC-1", metodo: "Efectivo", fecha_pago: hoy, monto: "600" } });
   assert.equal(r.status, 201, r.body.mensaje);
   assert.equal(r.body.resumen.saldo, "400.00", "RN-014: el saldo se actualiza");
-  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { fecha_pago: hoy, monto: "500" } });
+  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { referencia: "REC-1", metodo: "Efectivo", fecha_pago: hoy, monto: "500" } });
   assert.equal(r.status, 409, "sobrepago sin confirmar");
-  assert.equal(r.body.codigo, "REQUIERE_CONFIRMACION");
+  assert.match(r.body.mensaje, /saldo pendiente/);
   assert.equal(estado.pagos.length, 1, "el sobrepago rechazado no se guarda");
-  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { fecha_pago: hoy, monto: "500", confirmar_excedente: true } });
+  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { referencia: "REC-1", metodo: "Efectivo", fecha_pago: hoy, monto: "500", confirmar_excedente: true } });
+  assert.equal(r.status, 409, "la confirmación no permite eludir el límite");
+  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { referencia: "REC-2", metodo: "Efectivo", fecha_pago: hoy, monto: "400" } });
   assert.equal(r.status, 201);
-  assert.equal(r.body.resumen.saldo_a_favor, true, "queda saldo a favor del cliente");
-  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { fecha_pago: "2099-01-01", monto: "1" } });
+  assert.equal(r.body.resumen.estado_financiero, "Pagado");
+  assert.equal(r.body.resumen.saldo, "0.00");
+  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { referencia: "REC-1", metodo: "Efectivo", fecha_pago: "2099-01-01", monto: "1" } });
   assert.equal(r.status, 400, "fecha futura");
   estado.finanzas = null;
-  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { fecha_pago: hoy, monto: "1" } });
+  r = await llamar("/api/finanzas/proyectos/1/pagos", { method: "POST", body: { referencia: "REC-1", metodo: "Efectivo", fecha_pago: hoy, monto: "1" } });
   assert.equal(r.status, 409, "RN-013: sin monto acordado no hay pagos");
 });

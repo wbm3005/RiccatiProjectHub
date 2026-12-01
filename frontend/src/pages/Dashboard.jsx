@@ -82,7 +82,7 @@ function Dashboard() {
 
       setProyectos(
         Array.isArray(datosProyectos)
-          ? datosProyectos
+          ? datosProyectos.filter(p => p.estado !== "Archivado")
           : []
       );
 

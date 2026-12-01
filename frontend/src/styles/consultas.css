@@ -1,0 +1,10 @@
+.consultas-panel { padding: 20px; margin-bottom: 20px; }
+.consultas-panel h2, .riccati-panel-header h2 { font-size: 18px; }
+.consultas-panel h3 { font-size: 15px; }
+.consultas-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,250px),1fr)); gap: 16px; }
+.consultas-filtros label { display: grid; gap: 6px; align-content: start; }
+.consultas-filtros > div { grid-column: 1/-1; }
+.consultas-grid > div:not(.rp-action-group) { padding: 14px; border: 1px solid var(--rp-line); border-radius: 6px; }
+.consultas-grid dl { margin: 0; }
+.consultas-grid dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.consultas-grid dd { margin: 0; white-space: nowrap; }

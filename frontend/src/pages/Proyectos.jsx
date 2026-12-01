@@ -1,7 +1,9 @@
 import { Eye } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import Pagination from "../components/Pagination";
 import {
   useEffect,
+  useEffectEvent,
   useMemo,
   useState,
 } from "react";
@@ -31,6 +33,8 @@ import {
 
 
 function Proyectos() {
+  const [parametros] = useSearchParams();
+  const fichaInicial = parametros.get("ficha");
   // =====================================================
   // DATOS PRINCIPALES
   // =====================================================
@@ -54,6 +58,7 @@ function Proyectos() {
     useState([]);
 
   const [pagina, setPagina] = useState(1);
+  const [verArchivados, setVerArchivados] = useState(false);
   const [busqueda, setBusqueda] =
     useState("");
 
@@ -249,11 +254,10 @@ function Proyectos() {
           .trim()
           .toLowerCase();
 
-      if (!texto) {
-        return proyectos;
-      }
+      const disponibles = proyectos.filter(p => verArchivados ? p.estado === "Archivado" : p.estado !== "Archivado");
+      if (!texto) return disponibles;
 
-      return proyectos.filter(
+      return disponibles.filter(
         (proyecto) =>
           proyecto.codigo
             ?.toLowerCase()
@@ -276,7 +280,7 @@ function Proyectos() {
             .includes(texto)
       );
 
-    }, [proyectos, busqueda]);
+    }, [proyectos, busqueda, verArchivados]);
   const paginaActual = Math.min(pagina, Math.max(1, Math.ceil(proyectosFiltrados.length / 10)));
   const visibles = proyectosFiltrados.slice((paginaActual - 1) * 10, paginaActual * 10);
 
@@ -706,6 +710,13 @@ function Proyectos() {
   // RECARGAR FICHA
   // =====================================================
 
+  const abrirDesdeConsulta = useEffectEvent(id => abrirFicha(id));
+  useEffect(() => {
+    if (!/^\d+$/.test(fichaInicial || "")) return;
+    const tarea = setTimeout(() => abrirDesdeConsulta(fichaInicial), 0);
+    return () => clearTimeout(tarea);
+  }, [fichaInicial]);
+
   const recargarFicha =
     async () => {
 
@@ -1033,6 +1044,11 @@ function Proyectos() {
           >
 
             {/* BUSCADOR */}
+
+            <select className="riccati-select" aria-label="Vista de proyectos" value={verArchivados ? "archivo" : "cartera"}
+              onChange={e => { setVerArchivados(e.target.value === "archivo"); setPagina(1); }}>
+              <option value="cartera">Cartera general</option><option value="archivo">Archivados</option>
+            </select>
 
             <div className="riccati-search">
 
@@ -1436,6 +1452,10 @@ function Proyectos() {
             onClose={
               cerrarFicha
             }
+            onArchivo={async () => {
+              await recargarFicha();
+              await recargarProyectos();
+            }}
           />
         )}
 

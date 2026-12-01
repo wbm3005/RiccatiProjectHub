@@ -85,6 +85,7 @@ app.use("/api/bitacora", bitacoraRoutes);
 app.use("/api/documentos", documentosRoutes);
 
 app.use("/api/finanzas", finanzasRoutes);
+app.use("/api/consultas", require("./routes/consultas.routes"));
 
 
 // =====================================================
